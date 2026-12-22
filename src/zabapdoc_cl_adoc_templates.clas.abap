@@ -5,9 +5,9 @@ CLASS zabapdoc_cl_adoc_templates DEFINITION PUBLIC FINAL CREATE PUBLIC.
              version TYPE i, approved TYPE abap_bool, valid_from TYPE d, valid_to TYPE d,
              source TYPE string, parent TYPE string,
            END OF ty_template,
-           ty_catalog TYPE STANDARD TABLE OF ty_template WITH EMPTY KEY,
+           ty_catalog TYPE STANDARD TABLE OF ty_template WITH DEFAULT KEY,
            BEGIN OF ty_field, name TYPE string, content TYPE string, END OF ty_field,
-           ty_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY,
+           ty_fields TYPE STANDARD TABLE OF ty_field WITH DEFAULT KEY,
            BEGIN OF ty_result, content TYPE string, error TYPE string, END OF ty_result.
     CLASS-METHODS resolve IMPORTING catalog TYPE ty_catalog id TYPE string company TYPE string
       language TYPE string format TYPE string valid_on TYPE d RETURNING VALUE(result) TYPE ty_template.
@@ -18,7 +18,8 @@ CLASS zabapdoc_cl_adoc_templates IMPLEMENTATION.
   METHOD resolve.
     DATA best TYPE i.
     DATA score TYPE i.
-    LOOP AT catalog INTO DATA(row) WHERE id = id AND format = format AND approved = abap_true.
+    DATA row LIKE LINE OF catalog.
+    LOOP AT catalog INTO row WHERE id = id AND format = format AND approved = abap_true.
       CHECK row-valid_from <= valid_on AND ( row-valid_to IS INITIAL OR row-valid_to >= valid_on ).
       CHECK row-company IS INITIAL OR row-company = company.
       CHECK row-language = language OR row-language = 'EN'.
@@ -32,7 +33,8 @@ CLASS zabapdoc_cl_adoc_templates IMPLEMENTATION.
     ENDLOOP.
   ENDMETHOD.
   METHOD bind.
-    DATA(rest) = source.
+    DATA rest LIKE source.
+    rest = source.
     DATA prefix TYPE string.
     DATA tail TYPE string.
     DATA token TYPE string.
@@ -40,7 +42,8 @@ CLASS zabapdoc_cl_adoc_templates IMPLEMENTATION.
       SPLIT rest AT '{{' INTO prefix tail.
       IF tail NS '}}'. result-error = 'UNCLOSED'. CLEAR result-content. RETURN. ENDIF.
       SPLIT tail AT '}}' INTO token rest.
-      READ TABLE fields INTO DATA(field) WITH KEY name = token.
+      DATA field TYPE zabapdoc_cl_adoc_templates=>ty_field.
+      READ TABLE fields INTO field WITH KEY name = token.
       IF sy-subrc <> 0 OR token IS INITIAL.
         result-error = |MISSING { token }|. CLEAR result-content. RETURN.
       ENDIF.
