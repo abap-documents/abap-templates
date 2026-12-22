@@ -1,2 +1,8 @@
 # abap-templates
+
 Versioned document template management, data binding and template resolution for ABAP.
+
+Call `zabapdoc_cl_adoc_templates=>resolve` with an authorized, tenant-local catalog.
+Filter by ID, format, approval and inclusive dates. Prefer the requested language over English, then company over global, then highest version. Keep keys unique. An initial result signals no match. Supply inherited text by binding a child into the parent's {{BODY}} slot. Use `bind` for plain text and check error before use. Values are inserted literally once. Apply escaping in your output format. Storage and tenant separation belong to the caller.
+
+Install the tagged source with abapGit in its own package. Use the paired -702 tag on older systems. Run `npm ci` and `npm test` on Node 22. Checks use synthetic data and transpiled ABAP. Target system activation remains unverified.
