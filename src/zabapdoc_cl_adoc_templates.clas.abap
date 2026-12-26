@@ -9,40 +9,74 @@ CLASS zabapdoc_cl_adoc_templates DEFINITION PUBLIC FINAL CREATE PUBLIC.
            BEGIN OF ty_field, name TYPE string, content TYPE string, END OF ty_field,
            ty_fields TYPE STANDARD TABLE OF ty_field WITH EMPTY KEY,
            BEGIN OF ty_result, content TYPE string, error TYPE string, END OF ty_result.
-    CLASS-METHODS resolve IMPORTING catalog TYPE ty_catalog id TYPE string company TYPE string
-      language TYPE string format TYPE string valid_on TYPE d RETURNING VALUE(result) TYPE ty_template.
-    CLASS-METHODS bind IMPORTING source TYPE string fields TYPE ty_fields RETURNING VALUE(result) TYPE ty_result.
+    "! Best approved template for an ID and a format that is valid on the date.
+    "! The requested language wins over EN, then the company over an empty company, then the highest version.
+    "! Languages match in any case. An empty valid_to has no end. No match returns an initial template.
+    CLASS-METHODS resolve
+      IMPORTING catalog       TYPE ty_catalog
+                id            TYPE string
+                company       TYPE string
+                language      TYPE string
+                format        TYPE string
+                valid_on      TYPE d
+      RETURNING VALUE(result) TYPE ty_template.
+    "! Replaces every {{name}} by the content of the field, literally and once.
+    "! The names are case-sensitive, blanks before the }} are ignored. The content is empty if error is filled:
+    "! UNCLOSED for a {{ without }}, MISSING and the name for an unknown or empty name.
+    CLASS-METHODS bind
+      IMPORTING source        TYPE string
+                fields        TYPE ty_fields
+      RETURNING VALUE(result) TYPE ty_result.
 ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_templates IMPLEMENTATION.
   METHOD resolve.
     DATA best TYPE i.
-    DATA score TYPE i.
+    DATA(score) = 0.
+    DATA(wanted) = to_upper( language ).
     LOOP AT catalog INTO DATA(row) WHERE id = id AND format = format AND approved = abap_true.
       CHECK row-valid_from <= valid_on AND ( row-valid_to IS INITIAL OR row-valid_to >= valid_on ).
       CHECK row-company IS INITIAL OR row-company = company.
-      CHECK row-language = language OR row-language = 'EN'.
+      " a language in any case, as in abap-textblocks
+      DATA(row_language) = to_upper( row-language ).
+      CHECK row_language = wanted OR row_language = `EN`.
       score = 1.
-      IF row-language = language. score = score + 2. ENDIF.
-      IF row-company = company. score = score + 1. ENDIF.
+      IF row_language = wanted.
+        score = score + 2.
+      ENDIF.
+      IF row-company = company.
+        score = score + 1.
+      ENDIF.
       IF score > best OR ( score = best AND row-version > result-version ).
         best = score.
         result = row.
       ENDIF.
     ENDLOOP.
   ENDMETHOD.
+
   METHOD bind.
     DATA(rest) = source.
-    DATA prefix TYPE string.
-    DATA tail TYPE string.
-    DATA token TYPE string.
     WHILE rest CS '{{'.
-      SPLIT rest AT '{{' INTO prefix tail.
-      IF tail NS '}}'. result-error = 'UNCLOSED'. CLEAR result-content. RETURN. ENDIF.
-      SPLIT tail AT '}}' INTO token rest.
+      " not SPLIT: into single fields it can drop the blanks before a {{ and at the end
+      DATA(prefix) = substring_before( val = rest
+                                       sub = '{{' ).
+      DATA(tail) = substring_after( val = rest
+                                    sub = '{{' ).
+      IF tail NS '}}'.
+        result-error = 'UNCLOSED'.
+        CLEAR result-content.
+        RETURN.
+      ENDIF.
+      DATA(token) = shift_right( val = substring_before( val = tail
+                                                         sub = '}}' )
+                                 sub = ` ` ).
+      rest = substring_after( val = tail
+                              sub = '}}' ).
       READ TABLE fields INTO DATA(field) WITH KEY name = token.
       IF sy-subrc <> 0 OR token IS INITIAL.
-        result-error = |MISSING { token }|. CLEAR result-content. RETURN.
+        result-error = |MISSING { token }|.
+        CLEAR result-content.
+        RETURN.
       ENDIF.
       result-content = result-content && prefix && field-content.
     ENDWHILE.
